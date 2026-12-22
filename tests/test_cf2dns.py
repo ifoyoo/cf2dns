@@ -106,6 +106,21 @@ class TestRunSyncHeartbeat(unittest.TestCase):
         self.assertEqual(code, 0)
         api.assert_not_called()
 
+    def test_lease_api_failure_is_reported_as_unavailable(self):
+        with patch.object(cf2dns, "load_json", side_effect=lambda *_: {}), \
+             patch.object(cf2dns, "save_json"), \
+             patch.object(cf2dns, "maybe_alert") as alert, \
+             patch.object(cf2dns, "fetch_heartbeat", return_value=None), \
+             patch.object(cf2dns, "acquire_lease", return_value=None), \
+             patch.object(cf2dns, "call_dnspod_api") as api, \
+             patch.object(cf2dns, "report_heartbeat"):
+            code = cf2dns.run_sync(self.config, node_id="gha")
+        self.assertEqual(code, 0)
+        api.assert_not_called()
+        text = alert.call_args.args[4]
+        self.assertIn("无法访问 D1", text)
+        self.assertNotIn("owner=unknown", text)
+
 
 class TestFailoverSafety(unittest.TestCase):
     def test_heartbeat_unreachable_does_not_take_over(self):

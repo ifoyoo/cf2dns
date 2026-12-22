@@ -988,21 +988,41 @@ def run_sync(config, dry_run=False, node_id="vps"):
             message=f"{node_id} 开始本轮巡检",
         )
         if not lease or not lease.get("acquired"):
-            owner = (lease or {}).get("owner") or (pre or {}).get("owner") or "unknown"
-            log.warning("[%s] 未获得租约（当前 owner=%s），本轮不写 DNS", node_id, owner)
+            if lease is None:
+                # 接口 500/超时或返回非 JSON 时无法确认 owner；旧文案的 owner=unknown
+                # 会被误读成「没人持有租约」，排障时先看上面的 HTTP 错误。
+                owner = (pre or {}).get("owner") or "unknown"
+                log.warning(
+                    "[%s] D1 心跳/租约接口不可用（可能额度用尽或 5xx），无法确认 owner，本轮不写 DNS",
+                    node_id,
+                )
+                alert_text = (
+                    f"cf2dns：{node_id} 无法访问 D1 心跳/租约接口"
+                    "（可能额度用尽或 5xx），本轮未改 DNS"
+                )
+            else:
+                owner = lease.get("owner") or (pre or {}).get("owner") or "unknown"
+                log.warning("[%s] 未获得租约（当前 owner=%s），本轮不写 DNS", node_id, owner)
+                alert_text = (
+                    f"cf2dns：{node_id} 未获得 D1 租约（当前 owner={owner}），本轮未改 DNS"
+                )
             maybe_alert(
                 config,
                 state,
                 dry_run,
                 "lease-unavailable",
-                f"cf2dns：{node_id} 未获得 D1 租约（当前 owner={owner}），本轮未改 DNS",
+                alert_text,
             )
             report_heartbeat(
                 config,
                 None,
                 node_id=node_id,
                 status="recovering" if node_id == "vps" else "standby",
-                message=f"租约由 {owner} 持有，等待交还",
+                message=(
+                    "D1 租约接口不可用，未能确认 owner，本轮未写 DNS"
+                    if lease is None
+                    else f"租约由 {owner} 持有，等待交还"
+                ),
                 include_lines=False,
             )
             if not dry_run:

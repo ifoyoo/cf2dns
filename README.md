@@ -133,6 +133,8 @@ GHA ── GET ?fresh=1 ──> 仅当 VPS 心跳超时且租约过期 ──> a
 - GHA 看到 VPS 恢复报活会主动释放租约，VPS 下一轮再接管；
 - GHA 接管时禁止按境外延迟轮换，VPS 刚收回租约时也有 6h 冷却，避免解析抖动；
 - 心跳接口不可达时，GHA fail-safe，不会盲目接管（宁可暂时不切换，也不双写）。
+- 租约接口本身 500/超时（例如 D1 免费版每日 500 万行读额度被站点用尽）时两台都会停写 DNS：
+  fail-closed 是有意的，不要改成 VPS 单方面继续写，否则接口半通时可能主备双写。
 
 GitHub Actions 使用 `.github/workflows/failover-sync.yml`，必须显式传
 `--failover --node-id gha`；只传 `--failover` 时脚本会自动按 `gha` 运行，
